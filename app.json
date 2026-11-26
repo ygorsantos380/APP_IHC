@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Lembrete de Medicamentos",
+    "slug": "ihcproject",
+    "owner": "ygorufabcs-team",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "backgroundColor": "#f0fdf1"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.intera.medicamentos"
+    },
+    "android": {
+      "package": "com.intera.medicamentos",
+      "adaptiveIcon": {
+        "backgroundColor": "#1b5e20"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permitir que o aplicativo acesse a câmera para escanear receitas médicas."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permitir que o aplicativo acesse suas fotos para selecionar receitas médicas.",
+          "cameraPermission": "Permitir que o aplicativo utilize a câmera para fotografar receitas médicas."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1b5e20"
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "120de033-55a8-4aee-a7a9-4dc015ea043c"
+      }
+    }
+  }
+}
