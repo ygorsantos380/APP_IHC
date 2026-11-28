@@ -2,6 +2,7 @@ import 'react-native-gesture-handler';
 import React from 'react';
 import {
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -135,10 +136,21 @@ export default function App() {
       <SafeAreaProvider>
         <SettingsProvider>
           <MedicationsProvider>
-            <NavigationContainer>
-              <StatusBar style="dark" backgroundColor={colors.surface.fundo} />
-              <AppNavigator />
-            </NavigationContainer>
+            <View
+              style={
+                Platform.OS === 'web'
+                  ? styles.webAppContainer
+                  : styles.appContainer
+              }
+            >
+              <NavigationContainer>
+                <StatusBar
+                  style="dark"
+                  backgroundColor={colors.surface.fundo}
+                />
+                <AppNavigator />
+              </NavigationContainer>
+            </View>
           </MedicationsProvider>
         </SettingsProvider>
       </SafeAreaProvider>
@@ -147,6 +159,15 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  appContainer: {
+    flex: 1,
+  },
+  webAppContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+  },
   errorContainer: {
     flex: 1,
     backgroundColor: colors.surface.fundo,

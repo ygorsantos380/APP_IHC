@@ -1,5 +1,9 @@
 # Lembrete de Medicamentos
 
+## Aplicativo publicado
+
+[Abrir o aplicativo no GitHub Pages](https://ygorsantos380.github.io/APP_IHC/)
+
 ## Publicar no GitHub Pages
 
 O workflow em `.github/workflows/deploy.yml` compila a versão web do aplicativo e
