@@ -8,8 +8,8 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
-import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+} from '../theme/themedComponents';
+import Svg, { Circle, G, Path, Rect } from '../theme/themedSvg';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/models';

@@ -6,7 +6,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DoseDiariaItem,
@@ -17,12 +17,10 @@ import {
   TipoUso,
 } from '../types/models';
 import {
-  ATRASO_MINUTOS_POR_DOSE,
-  DATA_REFERENCIA_PROTOTIPO,
   HISTORICO_DOSES_INICIAL,
   MEDICAMENTOS_INICIAIS,
+  obterDataLocalIso,
   obterHorarioAtualFormatado,
-  STATUS_PENDENTE_ORIGINAL_POR_DOSE,
 } from '../data/initialData';
 import {
   agendarLembreteMedicamento,
@@ -232,6 +230,30 @@ export function obterPeriodoExibicao(
   return 'Manhã';
 }
 
+function obterMinutosDoDia(horario: string): number | null {
+  const correspondencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(horario);
+  if (!correspondencia) return null;
+  return Number(correspondencia[1]) * 60 + Number(correspondencia[2]);
+}
+
+function obterStatusDosePorHorario(horario: string, agora: Date): StatusDose {
+  const minutosProgramados = obterMinutosDoDia(horario);
+  if (minutosProgramados === null) return 'pendente';
+
+  const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+  const diferenca = minutosProgramados - minutosAgora;
+  if (diferenca < 0) return 'atrasada';
+  if (diferenca <= 30) return 'proxima';
+  return 'pendente';
+}
+
+function calcularMinutosAtraso(horario: string, agora: Date): number {
+  const minutosProgramados = obterMinutosDoDia(horario);
+  if (minutosProgramados === null) return 0;
+  const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+  return Math.max(1, minutosAgora - minutosProgramados);
+}
+
 export interface NovoMedicamentoInput {
   nome: string;
   dosagem: string;
@@ -254,6 +276,7 @@ interface MedicationsContextData {
   medicamentos: Medicamento[];
   historicoDoses: RegistroHistoricoDose[];
   dosesDiarias: DoseDiariaItem[];
+  dataAtual: Date;
   carregando: boolean;
   periodoAtivoHome: PeriodoFiltro;
   setPeriodoAtivoHome: (periodo: PeriodoFiltro) => void;
@@ -286,8 +309,11 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
     HISTORICO_COMPLETO_INICIAL
   );
   const [carregando, setCarregando] = useState<boolean>(true);
+  const [dataAtual, setDataAtual] = useState<Date>(() => new Date());
   const [periodoAtivoHome, setPeriodoAtivoHome] =
-    useState<PeriodoFiltro>('Manhã');
+    useState<PeriodoFiltro>(() =>
+      obterPeriodoExibicao('Não selecionado', obterHorarioAtualFormatado())
+    );
   const [notificacaoSalvaVisivel, setNotificacaoSalvaVisivel] =
     useState<boolean>(false);
   const [mensagemNotificacaoSalva, setMensagemNotificacaoSalva] =
@@ -306,18 +332,24 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
 
         if (!ativo) return;
 
-        if (medsSalvos && histSalvo) {
-          const parsedMeds = JSON.parse(medsSalvos) as Medicamento[];
-          const parsedHist = JSON.parse(histSalvo) as RegistroHistoricoDose[];
-          if (Array.isArray(parsedMeds) && parsedMeds.length > 0) {
-            setMedicamentos(parsedMeds);
-          }
-          if (Array.isArray(parsedHist) && parsedHist.length > 0) {
-            setHistoricoDoses(parsedHist);
+        if (medsSalvos !== null) {
+          const parsedMeds: unknown = JSON.parse(medsSalvos);
+          if (Array.isArray(parsedMeds)) {
+            setMedicamentos(parsedMeds as Medicamento[]);
+          } else {
+            console.error('A lista local de medicamentos está inválida.');
           }
         }
-      } catch {
-        // Fallback silencioso para dados iniciais em caso de erro de leitura local
+        if (histSalvo !== null) {
+          const parsedHist: unknown = JSON.parse(histSalvo);
+          if (Array.isArray(parsedHist)) {
+            setHistoricoDoses(parsedHist as RegistroHistoricoDose[]);
+          } else {
+            console.error('O histórico local de doses está inválido.');
+          }
+        }
+      } catch (error) {
+        console.error('Não foi possível carregar os dados locais:', error);
       } finally {
         if (ativo) {
           setCarregando(false);
@@ -330,6 +362,26 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       ativo = false;
     };
   }, []);
+
+  useEffect(() => {
+    const atualizarRelogio = () => setDataAtual(new Date());
+    const intervalo = setInterval(atualizarRelogio, 60_000);
+    const inscricao = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') {
+        atualizarRelogio();
+        if (!carregando && Platform.OS !== 'web') {
+          sincronizarTodosLembretesAtivos(medicamentos).catch((error) => {
+            console.error('Não foi possível sincronizar os lembretes:', error);
+          });
+        }
+      }
+    });
+
+    return () => {
+      clearInterval(intervalo);
+      inscricao.remove();
+    };
+  }, [carregando, medicamentos]);
 
   // RF02: Sincroniza os lembretes agendados sempre que a lista de medicamentos ativos é carregada/atualizada
   useEffect(() => {
@@ -354,12 +406,47 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
           AsyncStorage.setItem(STORAGE_KEY_HISTORICO, JSON.stringify(novoHist)),
         ]);
-      } catch {
-        // Persistência offline falhou silenciosamente
+      } catch (error) {
+        console.error('Não foi possível salvar os dados locais:', error);
       }
     },
     []
   );
+
+  useEffect(() => {
+    if (carregando) return;
+
+    const dataHoje = obterDataLocalIso(dataAtual);
+    const idsDeHoje = new Set(
+      historicoDoses
+        .filter((registro) => registro.data === dataHoje)
+        .map((registro) => registro.medicamentoId)
+    );
+    const novosRegistros = medicamentos
+      .filter(
+        (medicamento) => medicamento.ativo && !idsDeHoje.has(medicamento.id)
+      )
+      .map<RegistroHistoricoDose>((medicamento) => ({
+        id: `dose-${medicamento.id}-${dataHoje}`,
+        medicamentoId: medicamento.id,
+        nomeMedicamentoSnapshot: medicamento.nome,
+        dosagemSnapshot: medicamento.dosagem,
+        data: dataHoje,
+        horarioProgramado: medicamento.horario,
+        status: 'pendente',
+      }));
+
+    if (novosRegistros.length === 0) return;
+    const novoHistorico = [...novosRegistros, ...historicoDoses];
+    setHistoricoDoses(novoHistorico);
+    persistirDados(medicamentos, novoHistorico);
+  }, [
+    carregando,
+    dataAtual,
+    historicoDoses,
+    medicamentos,
+    persistirDados,
+  ]);
 
   const fecharNotificacaoSalva = useCallback(() => {
     setNotificacaoSalvaVisivel(false);
@@ -382,8 +469,10 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!registroAlvo) return;
 
       const estavaTomada = registroAlvo.status === 'tomada';
-      const statusRestaurado: StatusDose =
-        STATUS_PENDENTE_ORIGINAL_POR_DOSE[registroId] ?? 'pendente';
+      const statusRestaurado =
+        registroAlvo.data === obterDataLocalIso(dataAtual)
+          ? obterStatusDosePorHorario(registroAlvo.horarioProgramado, dataAtual)
+          : 'pendente';
       const novoStatus: StatusDose = estavaTomada ? statusRestaurado : 'tomada';
       const horarioAgora = obterHorarioAtualFormatado();
 
@@ -417,7 +506,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       setMedicamentos(novosMedicamentos);
       persistirDados(novosMedicamentos, novoHistorico);
     },
-    [historicoDoses, medicamentos, persistirDados]
+    [dataAtual, historicoDoses, medicamentos, persistirDados]
   );
 
   /**
@@ -434,7 +523,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
         historicoDoses.find(
           (r) =>
             r.medicamentoId === medicamentoId &&
-            r.data === DATA_REFERENCIA_PROTOTIPO
+            r.data === obterDataLocalIso(dataAtual)
         );
 
       const medAlvo = medicamentos.find((m) => m.id === medicamentoId);
@@ -456,11 +545,11 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
         });
       } else {
         const novoReg: RegistroHistoricoDose = {
-          id: `dose-${medicamentoId}-${DATA_REFERENCIA_PROTOTIPO}-${Date.now()}`,
+          id: `dose-${medicamentoId}-${obterDataLocalIso(dataAtual)}-${Date.now()}`,
           medicamentoId: medAlvo.id,
           nomeMedicamentoSnapshot: medAlvo.nome,
           dosagemSnapshot: medAlvo.dosagem,
-          data: DATA_REFERENCIA_PROTOTIPO,
+          data: obterDataLocalIso(dataAtual),
           horarioProgramado: medAlvo.horario,
           status: 'tomada',
           horarioTomado: horarioAgora,
@@ -483,7 +572,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       setMedicamentos(novosMedicamentos);
       persistirDados(novosMedicamentos, novoHistorico);
     },
-    [historicoDoses, medicamentos, persistirDados]
+    [dataAtual, historicoDoses, medicamentos, persistirDados]
   );
 
   /**
@@ -515,11 +604,11 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       };
 
       const novoRegistro: RegistroHistoricoDose = {
-        id: `dose-${idMed}-${DATA_REFERENCIA_PROTOTIPO}`,
+        id: `dose-${idMed}-${obterDataLocalIso(dataAtual)}`,
         medicamentoId: idMed,
         nomeMedicamentoSnapshot: novoMed.nome,
         dosagemSnapshot: novoMed.dosagem,
-        data: DATA_REFERENCIA_PROTOTIPO,
+        data: obterDataLocalIso(dataAtual),
         horarioProgramado: novoMed.horario,
         status: 'pendente',
       };
@@ -554,7 +643,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return novoMed;
     },
-    [historicoDoses, medicamentos, persistirDados]
+    [dataAtual, historicoDoses, medicamentos, persistirDados]
   );
 
   /**
@@ -594,11 +683,11 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
         };
 
         const novoReg: RegistroHistoricoDose = {
-          id: `dose-${idMed}-${DATA_REFERENCIA_PROTOTIPO}`,
+          id: `dose-${idMed}-${obterDataLocalIso(dataAtual)}`,
           medicamentoId: idMed,
           nomeMedicamentoSnapshot: novoMed.nome,
           dosagemSnapshot: novoMed.dosagem,
-          data: DATA_REFERENCIA_PROTOTIPO,
+          data: obterDataLocalIso(dataAtual),
           horarioProgramado: novoMed.horario,
           status: 'pendente',
         };
@@ -654,7 +743,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return novosCriados;
     },
-    [historicoDoses, medicamentos, persistirDados]
+    [dataAtual, historicoDoses, medicamentos, persistirDados]
   );
 
   /**
@@ -689,9 +778,18 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       });
 
-      setMedicamentos(novosMeds);
-      persistirDados(novosMeds, historicoDoses);
       const medEditado = novosMeds.find((m) => m.id === id);
+      const novoHistorico = historicoDoses.map((registro) =>
+        registro.medicamentoId === id &&
+        registro.data === obterDataLocalIso(dataAtual) &&
+        medEditado
+          ? { ...registro, horarioProgramado: medEditado.horario }
+          : registro
+      );
+
+      setMedicamentos(novosMeds);
+      setHistoricoDoses(novoHistorico);
+      persistirDados(novosMeds, novoHistorico);
       if (medEditado) {
         try {
           agendarLembreteMedicamento(medEditado).catch(() => {});
@@ -714,7 +812,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
         // Ignorar caso leitor de tela não suporte anúncio na plataforma web
       }
     },
-    [historicoDoses, medicamentos, persistirDados]
+    [dataAtual, historicoDoses, medicamentos, persistirDados]
   );
 
   /**
@@ -751,7 +849,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       const titulo = 'Medicamento excluído';
       const mensagem = `${medAlvo.nome} ${medAlvo.dosagem} foi removido da sua lista.`;
       try {
-        cancelarLembreteMedicamento(id).catch(() => {});
+        cancelarLembreteMedicamento(id, true).catch(() => {});
       } catch {
         // Ignora falha nativa
       }
@@ -780,24 +878,36 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const itens: DoseDiariaItem[] = [];
     for (const registro of historicoDoses) {
-      if (registro.data !== DATA_REFERENCIA_PROTOTIPO) continue;
+      if (registro.data !== obterDataLocalIso(dataAtual)) continue;
       const medicamento = mapaMeds.get(registro.medicamentoId);
       if (!medicamento) continue;
+      const registroAtual = {
+        ...registro,
+        horarioProgramado: medicamento.horario,
+        status:
+          registro.status === 'tomada'
+            ? 'tomada'
+            : obterStatusDosePorHorario(medicamento.horario, dataAtual),
+      };
       itens.push({
-        registro,
+        registro: registroAtual,
         medicamento,
-        minutosAtraso: ATRASO_MINUTOS_POR_DOSE[registro.id] ?? 23,
+        minutosAtraso:
+          registroAtual.status === 'atrasada'
+            ? calcularMinutosAtraso(medicamento.horario, dataAtual)
+            : undefined,
       });
     }
 
     return itens;
-  }, [historicoDoses, medicamentos]);
+  }, [dataAtual, historicoDoses, medicamentos]);
 
   const value = useMemo(
     () => ({
       medicamentos,
       historicoDoses,
       dosesDiarias,
+      dataAtual,
       carregando,
       periodoAtivoHome,
       setPeriodoAtivoHome,
@@ -817,6 +927,7 @@ export const MedicationsProvider: React.FC<{ children: React.ReactNode }> = ({
       medicamentos,
       historicoDoses,
       dosesDiarias,
+      dataAtual,
       carregando,
       periodoAtivoHome,
       notificacaoSalvaVisivel,

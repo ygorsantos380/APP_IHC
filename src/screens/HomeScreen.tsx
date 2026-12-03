@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from '../theme/themedComponents';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/models';
@@ -46,6 +46,7 @@ export const HomeScreen: React.FC = () => {
     >();
   const {
     dosesDiarias,
+    dataAtual,
     alternarConfirmacaoDose,
     periodoAtivoHome,
     setPeriodoAtivoHome,
@@ -56,7 +57,10 @@ export const HomeScreen: React.FC = () => {
 
   const { nomeUsuario, temaVisual, escalarFonte } = useSettings();
 
-  const dataFormatada = useMemo(() => formatarDataCabecalho(), []);
+  const dataFormatada = useMemo(
+    () => formatarDataCabecalho(dataAtual),
+    [dataAtual]
+  );
 
   const dosesDoPeriodo = useMemo(
     () =>

@@ -30,10 +30,6 @@ export interface SonsAlertasPrefs {
   repeticaoMinutos: number; // Ex.: 10 (min)
 }
 
-export interface ModoSimplificadoPrefs {
-  leituraPorVozAtiva: boolean;
-}
-
 export interface SettingsState {
   nomeUsuario: string;
   escalaTexto: EscalaTexto;
@@ -41,7 +37,6 @@ export interface SettingsState {
   altoContraste: boolean;
   perfilDaltonismo: PerfilDaltonismo;
   sonsAlertas: SonsAlertasPrefs;
-  modoSimplificado: ModoSimplificadoPrefs;
 }
 
 export interface TemaVisualDinamico {
@@ -57,7 +52,10 @@ export interface TemaVisualDinamico {
   textoPrincipal: string;
   textoSecundario: string;
   textoInverso: string;
+  textoDesativado: string;
   bordaControle: string;
+  bordaCard: string;
+  bordaSeletor: string;
   fatorEscalaTexto: number;
 }
 
@@ -72,9 +70,6 @@ const DEFAULT_SETTINGS: SettingsState = {
     volume: 60,
     vibracao: true,
     repeticaoMinutos: 10,
-  },
-  modoSimplificado: {
-    leituraPorVozAtiva: false,
   },
 };
 
@@ -95,7 +90,10 @@ const PALETAS_DALTONISMO: Record<
     textoPrincipal: '#131e17',
     textoSecundario: '#41493e',
     textoInverso: '#ffffff',
+    textoDesativado: '#4b5563',
     bordaControle: '#c9dcca',
+    bordaCard: '#d9e5dc',
+    bordaSeletor: '#708273',
   },
   protanopia: {
     primaria: '#174a73',
@@ -110,7 +108,10 @@ const PALETAS_DALTONISMO: Record<
     textoPrincipal: '#0f2537',
     textoSecundario: '#334e68',
     textoInverso: '#ffffff',
+    textoDesativado: '#4b5563',
     bordaControle: '#b6d2e8',
+    bordaCard: '#d0e0ec',
+    bordaSeletor: '#55758e',
   },
   deuteranopia: {
     primaria: '#234c80',
@@ -125,7 +126,10 @@ const PALETAS_DALTONISMO: Record<
     textoPrincipal: '#122640',
     textoSecundario: '#3b4d66',
     textoInverso: '#ffffff',
+    textoDesativado: '#4b5563',
     bordaControle: '#bdd0ea',
+    bordaCard: '#d4dfef',
+    bordaSeletor: '#5e7694',
   },
   tritanopia: {
     primaria: '#00635f',
@@ -140,7 +144,10 @@ const PALETAS_DALTONISMO: Record<
     textoPrincipal: '#082927',
     textoSecundario: '#2d524f',
     textoInverso: '#ffffff',
+    textoDesativado: '#4b5563',
     bordaControle: '#a9dcd8',
+    bordaCard: '#cfe7e5',
+    bordaSeletor: '#4e8985',
   },
 };
 
@@ -163,10 +170,22 @@ export function calcularTemaVisual(state: SettingsState): TemaVisualDinamico {
 
   return {
     ...base,
+    primaria: '#000000',
+    destaque: '#ffeb3b',
+    perigo: '#b00020',
+    perigoFundo: '#fff0f0',
+    controle: '#ffffff',
+    fundo: '#ffffff',
+    suave: '#f2f2f2',
+    card: '#ffffff',
     textoTitulo: '#000000',
     textoPrincipal: '#000000',
     textoSecundario: '#111827',
-    bordaControle: base.primaria,
+    textoInverso: '#ffffff',
+    textoDesativado: '#333333',
+    bordaControle: '#000000',
+    bordaCard: '#000000',
+    bordaSeletor: '#000000',
     fatorEscalaTexto,
   };
 }
@@ -240,10 +259,6 @@ async function initSharedSettingsFromStorage() {
           ...DEFAULT_SETTINGS.sonsAlertas,
           ...(parsed.sonsAlertas ?? {}),
         },
-        modoSimplificado: {
-          leituraPorVozAtiva:
-            Boolean(parsed.modoSimplificado?.leituraPorVozAtiva),
-        },
       };
       for (const listener of listeners) {
         try {
@@ -271,11 +286,13 @@ export interface SettingsContextData extends SettingsState {
   alternarVolumeAlarme: () => void;
   toggleVibracao: () => void;
   alternarRepeticaoLembrete: () => void;
-  toggleAssistenteVoz: () => void;
 }
 
 const SettingsContext = createContext<SettingsContextData | undefined>(
   undefined
+);
+const ThemeContext = createContext<TemaVisualDinamico>(
+  calcularTemaVisual(DEFAULT_SETTINGS)
 );
 
 function useSharedSettingsController(): SettingsContextData {
@@ -389,16 +406,6 @@ function useSharedSettingsController(): SettingsContextData {
     });
   }, []);
 
-  const toggleAssistenteVoz = useCallback(() => {
-    notifyListeners({
-      ...sharedState,
-      modoSimplificado: {
-        ...sharedState.modoSimplificado,
-        leituraPorVozAtiva: !sharedState.modoSimplificado.leituraPorVozAtiva,
-      },
-    });
-  }, []);
-
   const temaVisual = useMemo(() => calcularTemaVisual(state), [state]);
   const rotuloEscalaTexto = useMemo(
     () => obterRotuloEscalaTexto(state.escalaTexto),
@@ -425,7 +432,6 @@ function useSharedSettingsController(): SettingsContextData {
       alternarVolumeAlarme,
       toggleVibracao,
       alternarRepeticaoLembrete,
-      toggleAssistenteVoz,
     }),
     [
       state,
@@ -441,7 +447,6 @@ function useSharedSettingsController(): SettingsContextData {
       alternarVolumeAlarme,
       toggleVibracao,
       alternarRepeticaoLembrete,
-      toggleAssistenteVoz,
     ]
   );
 }
@@ -452,10 +457,16 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({
   const controller = useSharedSettingsController();
   return (
     <SettingsContext.Provider value={controller}>
-      {children}
+      <ThemeContext.Provider value={controller.temaVisual}>
+        {children}
+      </ThemeContext.Provider>
     </SettingsContext.Provider>
   );
 };
+
+export function useThemeVisual(): TemaVisualDinamico {
+  return useContext(ThemeContext);
+}
 
 export function useSettings(): SettingsContextData {
   const context = useContext(SettingsContext);

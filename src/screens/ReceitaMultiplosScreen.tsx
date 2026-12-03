@@ -7,7 +7,7 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMedications } from '../context/MedicationsContext';
@@ -33,10 +33,10 @@ import {
   NavRemediosIcon,
   RadioSelectedIcon,
   RadioUnselectedIcon,
-  RelogioIcon,
   SetaVoltarIcon,
   TrashIcon,
 } from '../components/icons/FigmaIcons';
+import { TimePickerField } from '../components/TimePickerField';
 
 type ScanStackParamList = RootStackParamList & {
   ReceitaMultiplos:
@@ -65,20 +65,6 @@ const MEDICAMENTOS_ANVISA_RECEITA = [
   'Dipirona monoidratada',
   'Amoxicilina',
   'Ibuprofeno',
-];
-
-const HORARIOS_SUGERIDOS = [
-  '06:00',
-  '07:00',
-  '08:00',
-  '09:00',
-  '10:00',
-  '12:00',
-  '14:00',
-  '16:00',
-  '18:00',
-  '20:00',
-  '22:00',
 ];
 
 const GRADE_PERIODOS: [PeriodoDia, PeriodoDia][] = [
@@ -125,12 +111,6 @@ export const ReceitaMultiplosScreen: React.FC = () => {
   const [dropdownNomeAbertoId, setDropdownNomeAbertoId] = useState<
     string | null
   >(null);
-  const [seletorHorarioAbertoId, setSeletorHorarioAbertoId] = useState<
-    string | null
-  >(null);
-  const [horarioCustomizadoPorId, setHorarioCustomizadoPorId] = useState<
-    Record<string, string>
-  >({});
 
   const atualizarItem = (
     idTemp: string,
@@ -264,9 +244,6 @@ export const ReceitaMultiplosScreen: React.FC = () => {
         <View style={styles.cardsList}>
           {itens.map((item, index) => {
             const dropdownAberto = dropdownNomeAbertoId === item.idTemp;
-            const horarioAberto = seletorHorarioAbertoId === item.idTemp;
-            const horarioCustom =
-              horarioCustomizadoPorId[item.idTemp] ?? item.horario;
 
             return (
               <View
@@ -405,105 +382,13 @@ export const ReceitaMultiplosScreen: React.FC = () => {
                       <Text style={styles.asterisk}>*</Text>
                     ) : null}
                   </Text>
-                  <Pressable
-                    onPress={() => {
-                      setHorarioCustomizadoPorId((prev) => ({
-                        ...prev,
-                        [item.idTemp]: item.horario,
-                      }));
-                      setSeletorHorarioAbertoId((prev) =>
-                        prev === item.idTemp ? null : item.idTemp
-                      );
-                    }}
-                    style={styles.selectorButton}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Horário de ${item.nome}: ${
-                      item.horario || 'Não definido, toque para selecionar'
-                    }`}
-                    accessibilityState={{
-                      expanded: horarioAberto,
-                      disabled: false,
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.selectorText,
-                        styles.inputTextFilled,
-                      ]}
-                    >
-                      {item.horario || '--:--'}
-                    </Text>
-                    <View style={styles.rightIconBox}>
-                      <RelogioIcon color={colors.action.primaria} />
-                    </View>
-                  </Pressable>
-
-                  {horarioAberto ? (
-                    <View style={styles.timePickerPanel}>
-                      <View style={styles.customTimeRow}>
-                        <TextInput
-                          value={horarioCustom}
-                          onChangeText={(val) =>
-                            setHorarioCustomizadoPorId((prev) => ({
-                              ...prev,
-                              [item.idTemp]: val,
-                            }))
-                          }
-                          placeholder="HH:mm (ex.: 08:00)"
-                          placeholderTextColor={colors.complementar.verde19}
-                          style={styles.customTimeInput}
-                          accessibilityLabel={`Digitar horário para ${item.nome}`}
-                        />
-                        <Pressable
-                          onPress={() => {
-                            const limpo = (horarioCustom || '').trim();
-                            if (/^\d{2}:\d{2}$/.test(limpo)) {
-                              atualizarItem(item.idTemp, { horario: limpo });
-                              setSeletorHorarioAbertoId(null);
-                            }
-                          }}
-                          style={styles.customTimeApplyButton}
-                          accessibilityRole="button"
-                          accessibilityLabel="Confirmar horário digitado"
-                        >
-                          <Text style={styles.customTimeApplyText}>OK</Text>
-                        </Pressable>
-                      </View>
-
-                      <View style={styles.timeChipsGrid}>
-                        {HORARIOS_SUGERIDOS.map((horaSug) => {
-                          const selecionado = item.horario === horaSug;
-                          return (
-                            <Pressable
-                              key={horaSug}
-                              onPress={() => {
-                                atualizarItem(item.idTemp, {
-                                  horario: horaSug,
-                                });
-                                setSeletorHorarioAbertoId(null);
-                              }}
-                              style={[
-                                styles.timeChip,
-                                selecionado && styles.timeChipSelected,
-                              ]}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Selecionar horário ${horaSug} para ${item.nome}`}
-                              accessibilityState={{ selected: selecionado }}
-                            >
-                              <Text
-                                style={[
-                                  styles.timeChipText,
-                                  selecionado && styles.timeChipTextSelected,
-                                ]}
-                              >
-                                {horaSug}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ) : null}
+                  <TimePickerField
+                    value={item.horario}
+                    onChange={(horario) =>
+                      atualizarItem(item.idTemp, { horario })
+                    }
+                    accessibilityLabel={`Horário da medicação ${item.nome}`}
+                  />
                 </View>
 
                 {/* Período (Grade 2x2: Manhã, Tarde, Noite, Não selecionado - node-id: 209:16..209:29) */}
@@ -934,78 +819,6 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.base,
     lineHeight: typography.lineHeight.lg,
     color: colors.text.principal,
-  },
-  timePickerPanel: {
-    marginTop: spacing.sm,
-    backgroundColor: colors.surface.fundo,
-    borderRadius: borders.radius.input,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.controle,
-    padding: spacing.md,
-    gap: spacing.md,
-  },
-  customTimeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  customTimeInput: {
-    flex: 1,
-    height: accessibility.minTouchTarget,
-    minHeight: accessibility.minTouchTarget,
-    backgroundColor: colors.surface.card,
-    borderRadius: borders.radius.input,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.card,
-    paddingHorizontal: 11,
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.fontSize.base,
-    color: colors.text.principal,
-  },
-  customTimeApplyButton: {
-    minWidth: 56,
-    height: accessibility.minTouchTarget,
-    minHeight: accessibility.minTouchTarget,
-    backgroundColor: colors.action.primaria,
-    borderRadius: borders.radius.input,
-    paddingHorizontal: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  customTimeApplyText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.md,
-    color: colors.surface.card,
-  },
-  timeChipsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  timeChip: {
-    minWidth: 72,
-    minHeight: accessibility.minTouchTarget,
-    paddingHorizontal: spacing.md,
-    borderRadius: borders.radius.timeBlock,
-    backgroundColor: colors.surface.card,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.controle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeChipSelected: {
-    backgroundColor: colors.action.primaria,
-    borderColor: colors.action.primaria,
-  },
-  timeChipText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.md,
-    color: colors.text.principal,
-  },
-  timeChipTextSelected: {
-    color: colors.surface.card,
   },
   periodGrid: {
     width: '100%',

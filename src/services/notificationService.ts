@@ -15,6 +15,7 @@ interface AgendamentoEmMemoria {
 
 const agendamentosAtivos = new Map<string, AgendamentoEmMemoria>();
 let canalConfigurado = false;
+const alarmesWeb = new Map<string, ReturnType<typeof setTimeout>>();
 
 function obterExpoNotifications(): any | null {
   if (Platform.OS === 'web') {
@@ -71,12 +72,116 @@ export async function configurarCanalNotificacoes(): Promise<void> {
         importance: Notifications.AndroidImportance?.MAX ?? 5,
         vibrationPattern: [0, 400, 200, 400],
         lightColor: '#1B5E20',
+        lockscreenVisibility:
+          Notifications.AndroidNotificationVisibility?.PRIVATE ?? 2,
+        sound: 'default',
+        enableVibrate: true,
       });
     }
 
     canalConfigurado = true;
   } catch {
     // Fallback silencioso em ambiente sem suporte ou sem permissão nativa
+  }
+}
+
+export async function solicitarPermissaoNotificacoes(): Promise<boolean> {
+  try {
+    if (Platform.OS === 'web') {
+      const notificacoesWeb = (globalThis as any).Notification;
+      if (!notificacoesWeb) return false;
+      if (notificacoesWeb.permission === 'granted') return true;
+      return (
+        (await notificacoesWeb.requestPermission()) === 'granted'
+      );
+    }
+
+    const Notifications = obterExpoNotifications();
+    if (
+      !Notifications ||
+      typeof Notifications.getPermissionsAsync !== 'function' ||
+      typeof Notifications.requestPermissionsAsync !== 'function'
+    ) {
+      return false;
+    }
+
+    const permissaoAtual = await Notifications.getPermissionsAsync();
+    if (permissaoAtual.granted) return true;
+    const permissaoSolicitada = await Notifications.requestPermissionsAsync();
+    return Boolean(permissaoSolicitada.granted);
+  } catch (error) {
+    console.error('Não foi possível solicitar permissão para notificações:', error);
+    return false;
+  }
+}
+
+function dispararAlarmeWeb(medicamento: Medicamento): void {
+  const win = (globalThis as any).window;
+  if (!win) return;
+
+  win.dispatchEvent(
+    new win.CustomEvent('ihc:medication-alarm', {
+      detail: { medicamentoId: medicamento.id },
+    })
+  );
+
+  const NotificationWeb = win.Notification;
+  if (NotificationWeb?.permission !== 'granted') return;
+
+  try {
+    const notification = new NotificationWeb('Hora da sua medicação', {
+      body: 'Toque para abrir o alarme e conferir os detalhes.',
+      tag: `medicamento-${medicamento.id}`,
+      requireInteraction: true,
+    });
+    notification.onclick = () => {
+      win.focus();
+      win.dispatchEvent(
+        new win.CustomEvent('ihc:medication-alarm', {
+          detail: { medicamentoId: medicamento.id },
+        })
+      );
+      notification.close();
+    };
+  } catch (error) {
+    console.error('Não foi possível exibir a notificação web:', error);
+  }
+}
+
+function agendarProximoAlarmeWeb(medicamento: Medicamento): void {
+  const correspondencia = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(
+    medicamento.horario
+  );
+  if (!correspondencia) return;
+
+  const proximoAlarme = new Date();
+  proximoAlarme.setHours(
+    Number(correspondencia[1]),
+    Number(correspondencia[2]),
+    0,
+    0
+  );
+  if (proximoAlarme.getTime() <= Date.now()) {
+    proximoAlarme.setDate(proximoAlarme.getDate() + 1);
+  }
+
+  const timer = setTimeout(() => {
+    alarmesWeb.delete(medicamento.id);
+    dispararAlarmeWeb(medicamento);
+    agendarProximoAlarmeWeb(medicamento);
+  }, proximoAlarme.getTime() - Date.now());
+  alarmesWeb.set(medicamento.id, timer);
+}
+
+function sincronizarAlarmesWeb(medicamentos: Medicamento[]): void {
+  for (const timer of alarmesWeb.values()) {
+    clearTimeout(timer);
+  }
+  alarmesWeb.clear();
+
+  for (const medicamento of medicamentos) {
+    if (!medicamento.ativo) continue;
+    agendarProximoAlarmeWeb(medicamento);
   }
 }
 
@@ -105,11 +210,6 @@ export async function agendarLembreteMedicamento(
       return null;
     }
 
-    const qtdTexto =
-      medicamento.qtdComprimidosPorDose === 1
-        ? '1 comprimido'
-        : `${medicamento.qtdComprimidosPorDose || 1} comprimidos`;
-
     const Notifications = obterExpoNotifications();
     if (
       Notifications &&
@@ -122,11 +222,16 @@ export async function agendarLembreteMedicamento(
         const idNotificacao = await Notifications.scheduleNotificationAsync({
           content: {
             title: 'Hora da sua medicação',
-            body: `${medicamento.nome} ${medicamento.dosagem} • ${qtdTexto}${
-              medicamento.observacao ? ` (${medicamento.observacao})` : ''
-            }`,
-            data: { medicamentoId: medicamento.id },
+            body: 'Toque para abrir o alarme e conferir os detalhes.',
+            data: {
+              medicamentoId: medicamento.id,
+              tipoNotificacao: 'rotina',
+            },
             sound: true,
+            priority:
+              Platform.OS === 'android'
+                ? Notifications.AndroidNotificationPriority?.MAX
+                : undefined,
           },
           trigger: {
             type: triggerTypeDaily,
@@ -166,23 +271,42 @@ export async function agendarLembreteMedicamento(
  * Cancela o lembrete agendado de um medicamento (ex.: ao ser inativado via soft-delete).
  */
 export async function cancelarLembreteMedicamento(
-  medicamentoId: string
+  medicamentoId: string,
+  incluirSonecas = false
 ): Promise<void> {
   try {
     if (!medicamentoId) return;
     const atual = agendamentosAtivos.get(medicamentoId);
-    if (!atual) return;
-
     const Notifications = obterExpoNotifications();
     if (
       Notifications &&
-      typeof Notifications.cancelScheduledNotificationAsync === 'function' &&
-      !atual.identificadorNotificacao.startsWith('local-alarm-')
+      typeof Notifications.cancelScheduledNotificationAsync === 'function'
     ) {
       try {
-        await Notifications.cancelScheduledNotificationAsync(
-          atual.identificadorNotificacao
-        );
+        if (typeof Notifications.getAllScheduledNotificationsAsync === 'function') {
+          const notificacoes =
+            await Notifications.getAllScheduledNotificationsAsync();
+          const ids = notificacoes
+            .filter(
+              (notificacao: any) =>
+                notificacao.content?.data?.medicamentoId === medicamentoId &&
+                (incluirSonecas ||
+                  notificacao.content?.data?.tipoNotificacao !== 'soneca')
+            )
+            .map((notificacao: any) => notificacao.identifier);
+          await Promise.all(
+            ids.map((id: string) =>
+              Notifications.cancelScheduledNotificationAsync(id)
+            )
+          );
+        } else if (
+          atual &&
+          !atual.identificadorNotificacao.startsWith('local-alarm-')
+        ) {
+          await Notifications.cancelScheduledNotificationAsync(
+            atual.identificadorNotificacao
+          );
+        }
       } catch {
         // Ignora erro caso já tenha sido cancelado
       }
@@ -202,13 +326,21 @@ export async function sincronizarTodosLembretesAtivos(
 ): Promise<void> {
   try {
     if (!Array.isArray(medicamentos)) return;
+    if (Platform.OS === 'web') {
+      sincronizarAlarmesWeb(medicamentos);
+      return;
+    }
+    if (!(await solicitarPermissaoNotificacoes())) {
+      console.warn('Os alarmes estão desativados: permissão de notificações negada.');
+      return;
+    }
     await configurarCanalNotificacoes();
     for (const med of medicamentos) {
       if (!med || !med.id) continue;
       if (med.ativo) {
         await agendarLembreteMedicamento(med);
       } else {
-        await cancelarLembreteMedicamento(med.id);
+        await cancelarLembreteMedicamento(med.id, true);
       }
     }
   } catch {
@@ -237,9 +369,16 @@ export async function agendarSonecaLembrete(
         const id = await Notifications.scheduleNotificationAsync({
           content: {
             title: 'Lembrete adiado: Hora da sua medicação',
-            body: `${medicamento.nome} ${medicamento.dosagem}`,
-            data: { medicamentoId: medicamento.id },
+            body: 'Toque para abrir o alarme e conferir os detalhes.',
+            data: {
+              medicamentoId: medicamento.id,
+              tipoNotificacao: 'soneca',
+            },
             sound: true,
+            priority:
+              Platform.OS === 'android'
+                ? Notifications.AndroidNotificationPriority?.MAX
+                : undefined,
           },
           trigger: {
             type: triggerTypeInterval,

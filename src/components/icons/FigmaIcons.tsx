@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, { G, Path, Defs, ClipPath, Rect, Circle } from 'react-native-svg';
+import Svg, { G, Path, Defs, ClipPath, Rect, Circle } from '../../theme/themedSvg';
 
 /**
  * Componentes SVG fiéis aos assets baixados do Figma MCP em src/assets/icons/*.svg.

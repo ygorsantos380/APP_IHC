@@ -6,9 +6,9 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { useNavigation } from '@react-navigation/native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle } from '../theme/themedSvg';
 import {
   EscalaTexto,
   PerfilDaltonismo,
@@ -20,6 +20,11 @@ import {
   spacing,
   typography,
 } from '../theme/tokens';
+import {
+  solicitarPermissaoNotificacoes,
+  sincronizarTodosLembretesAtivos,
+} from '../services/notificationService';
+import { useMedications } from '../context/MedicationsContext';
 
 type SubTelaConfig =
   | 'principal'
@@ -54,11 +59,6 @@ const RadioInnerIcon: React.FC<{ color?: string }> = ({
     <Circle id="Selecionado" cx={6} cy={6} r={6} fill={color} />
   </Svg>
 );
-
-const TECLAS_LINHA_1 = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
-const TECLAS_LINHA_2 = ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'];
-const TECLAS_LINHA_3 = ['Z', 'X', 'C', 'V', 'B', 'N', 'M'];
-const TECLAS_LINHA_4 = ['Á', 'É', 'Í', 'Ó', 'Ú', 'Ã', 'Õ', 'Ç'];
 
 const PERFIS_CORES: {
   id: PerfilDaltonismo;
@@ -115,7 +115,6 @@ export const ConfiguracoesScreen: React.FC = () => {
     altoContraste,
     perfilDaltonismo,
     sonsAlertas,
-    modoSimplificado,
     temaVisual,
     escalarFonte,
     setNomeUsuario,
@@ -126,29 +125,35 @@ export const ConfiguracoesScreen: React.FC = () => {
     alternarVolumeAlarme,
     toggleVibracao,
     alternarRepeticaoLembrete,
-    toggleAssistenteVoz,
   } = useSettings();
+  const { medicamentos } = useMedications();
 
   const [subTela, setSubTela] = useState<SubTelaConfig>('principal');
   const [nomeEmEdicao, setNomeEmEdicao] = useState<string>(nomeUsuario);
+  const [mensagemPermissao, setMensagemPermissao] = useState<string | null>(
+    null
+  );
 
   const abrirEdicaoNome = () => {
     setNomeEmEdicao(nomeUsuario);
     setSubTela('editar_nome');
   };
 
-  const handleDigitarTeclaVirtual = (letra: string) => {
-    setNomeEmEdicao((atual) => {
-      if (atual.length === 0 || atual.endsWith(' ')) {
-        return atual + letra.toUpperCase();
-      }
-      return atual + letra.toLowerCase();
-    });
-  };
-
   const handleSalvarNome = () => {
     setNomeUsuario(nomeEmEdicao.trim() || 'Carlos');
     setSubTela('principal');
+  };
+
+  const handleSolicitarPermissaoNotificacoes = async () => {
+    const autorizada = await solicitarPermissaoNotificacoes();
+    if (autorizada) {
+      await sincronizarTodosLembretesAtivos(medicamentos);
+    }
+    setMensagemPermissao(
+      autorizada
+        ? 'Notificações ativadas. Os alarmes serão exibidos no horário programado.'
+        : 'Permissão não concedida. Ative as notificações nas configurações do dispositivo ou navegador.'
+    );
   };
 
   // ============================================================================
@@ -231,6 +236,10 @@ export const ConfiguracoesScreen: React.FC = () => {
               onChangeText={setNomeEmEdicao}
               placeholder="Digite seu nome"
               placeholderTextColor={temaVisual.textoSecundario}
+              autoComplete="name"
+              autoCapitalize="words"
+              keyboardType="default"
+              returnKeyType="done"
               style={[
                 styles.editNameInput,
                 {
@@ -253,7 +262,7 @@ export const ConfiguracoesScreen: React.FC = () => {
                   },
                 ]}
               >
-                Use o teclado abaixo para mudar o nome.
+                Use o teclado do seu dispositivo para mudar o nome.
               </Text>
               <Text
                 style={[
@@ -290,81 +299,6 @@ export const ConfiguracoesScreen: React.FC = () => {
                   ]}
                 >
                   Limpar
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Teclado · Nome (node-id: 312:95) */}
-          <View style={styles.virtualKeyboardSection}>
-            <Text
-              style={[
-                styles.keyboardHeading,
-                {
-                  color: temaVisual.textoSecundario,
-                  fontSize: escalarFonte(14),
-                },
-              ]}
-            >
-              Toque nas letras para escrever
-            </Text>
-
-            {[
-              TECLAS_LINHA_1,
-              TECLAS_LINHA_2,
-              TECLAS_LINHA_3,
-              TECLAS_LINHA_4,
-            ].map((linha, rowIndex) => (
-              <View key={`kb-row-${rowIndex}`} style={styles.keyboardRow}>
-                {linha.map((tecla) => (
-                  <Pressable
-                    key={tecla}
-                    onPress={() => handleDigitarTeclaVirtual(tecla)}
-                    style={[
-                      styles.keyboardKey,
-                      { backgroundColor: temaVisual.controle },
-                    ]}
-                    accessibilityRole="keyboardkey"
-                    accessibilityLabel={`Letra ${tecla}`}
-                    accessibilityState={{ disabled: false }}
-                  >
-                    <Text
-                      style={[
-                        styles.keyboardKeyText,
-                        { color: temaVisual.textoPrincipal },
-                      ]}
-                    >
-                      {tecla}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-
-            <View style={styles.spaceKeyRow}>
-              <Pressable
-                onPress={() =>
-                  setNomeEmEdicao((atual) =>
-                    atual.endsWith(' ') || atual.length === 0
-                      ? atual
-                      : `${atual} `
-                  )
-                }
-                style={[
-                  styles.spaceKeyButton,
-                  { backgroundColor: temaVisual.controle },
-                ]}
-                accessibilityRole="keyboardkey"
-                accessibilityLabel="Espaço"
-                accessibilityState={{ disabled: false }}
-              >
-                <Text
-                  style={[
-                    styles.spaceKeyText,
-                    { color: temaVisual.primaria },
-                  ]}
-                >
-                  Espaço
                 </Text>
               </Pressable>
             </View>
@@ -910,6 +844,56 @@ export const ConfiguracoesScreen: React.FC = () => {
 
           {/* Preferências · Sons e alertas (node-id: 295:192) */}
           <View style={styles.cardsStack}>
+            <Pressable
+              onPress={handleSolicitarPermissaoNotificacoes}
+              style={[
+                styles.preferenceCard,
+                { backgroundColor: temaVisual.controle },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Ativar notificações para receber alarmes de medicamentos"
+              accessibilityHint="Solicita permissão de notificações ao sistema ou navegador"
+            >
+              <View style={styles.preferenceInfoColumn}>
+                <Text
+                  style={[
+                    styles.preferenceTitle,
+                    {
+                      color: temaVisual.primaria,
+                      fontSize: escalarFonte(16),
+                    },
+                  ]}
+                >
+                  Ativar notificações
+                </Text>
+                <Text
+                  style={[
+                    styles.preferenceSubtitle,
+                    {
+                      color: temaVisual.textoSecundario,
+                      fontSize: escalarFonte(14),
+                    },
+                  ]}
+                >
+                  Necessárias para receber alarmes fora do aplicativo.
+                </Text>
+              </View>
+            </Pressable>
+            {mensagemPermissao ? (
+              <Text
+                style={[
+                  styles.preferenceSubtitle,
+                  {
+                    color: temaVisual.textoSecundario,
+                    fontSize: escalarFonte(14),
+                  },
+                ]}
+                accessibilityLiveRegion="polite"
+              >
+                {mensagemPermissao}
+              </Text>
+            ) : null}
+
             {/* 1. Som do alarme (node-id: 295:193) */}
             <Pressable
               onPress={toggleSomLembrete}
@@ -1375,150 +1359,16 @@ export const ConfiguracoesScreen: React.FC = () => {
             </View>
           </Pressable>
 
-          {/* 4. Som do lembrete (node-id: 295:45) */}
-          <View
-            style={[
-              styles.preferenceCard,
-              { backgroundColor: temaVisual.card },
-            ]}
-          >
-            <Pressable
-              onPress={() => setSubTela('sons_alertas')}
-              style={styles.preferenceInfoPressable}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir configurações detalhadas de Sons e alertas"
-              accessibilityState={{ disabled: false }}
-            >
-              <Text
-                style={[
-                  styles.preferenceTitle,
-                  {
-                    color: temaVisual.textoTitulo,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                Som do lembrete
-              </Text>
-              <Text
-                style={[
-                  styles.preferenceSubtitle,
-                  {
-                    color: temaVisual.textoSecundario,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                Som para os lembretes
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={toggleSomLembrete}
-              style={[
-                styles.controlBadge,
-                {
-                  backgroundColor: sonsAlertas.som
-                    ? temaVisual.destaque
-                    : temaVisual.controle,
-                },
-              ]}
-              accessibilityRole="switch"
-              accessibilityLabel="Som do lembrete"
-              accessibilityState={{ checked: sonsAlertas.som }}
-            >
-              <Text
-                style={[
-                  styles.controlBadgeText,
-                  {
-                    color: temaVisual.primaria,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                {sonsAlertas.som ? 'Ativado' : 'Desativado'}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* 5. Vibração (node-id: 295:51) */}
-          <View
-            style={[
-              styles.preferenceCard,
-              { backgroundColor: temaVisual.card },
-            ]}
-          >
-            <Pressable
-              onPress={() => setSubTela('sons_alertas')}
-              style={styles.preferenceInfoPressable}
-              accessibilityRole="button"
-              accessibilityLabel="Vibração nos lembretes. Toque para abrir Sons e alertas"
-              accessibilityState={{ disabled: false }}
-            >
-              <Text
-                style={[
-                  styles.preferenceTitle,
-                  {
-                    color: temaVisual.textoTitulo,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                Vibração
-              </Text>
-              <Text
-                style={[
-                  styles.preferenceSubtitle,
-                  {
-                    color: temaVisual.textoSecundario,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                Vibrar nos lembretes
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={toggleVibracao}
-              style={[
-                styles.controlBadge,
-                {
-                  backgroundColor: sonsAlertas.vibracao
-                    ? temaVisual.destaque
-                    : temaVisual.controle,
-                },
-              ]}
-              accessibilityRole="switch"
-              accessibilityLabel="Vibração nos lembretes"
-              accessibilityState={{ checked: sonsAlertas.vibracao }}
-            >
-              <Text
-                style={[
-                  styles.controlBadgeText,
-                  {
-                    color: temaVisual.primaria,
-                    fontSize: escalarFonte(16),
-                  },
-                ]}
-              >
-                {sonsAlertas.vibracao ? 'Ativado' : 'Desativado'}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* 6. Assistente de voz / Leitura por voz ativa (node-id: 300:9 - RF06) */}
+          {/* 4. Sons e alertas */}
           <Pressable
-            onPress={toggleAssistenteVoz}
+            onPress={() => setSubTela('sons_alertas')}
             style={[
               styles.preferenceCard,
               { backgroundColor: temaVisual.card },
             ]}
-            accessibilityRole="switch"
-            accessibilityLabel="Assistente de voz, orientações e leitura por voz"
-            accessibilityState={{
-              checked: modoSimplificado.leituraPorVozAtiva,
-            }}
+            accessibilityRole="button"
+            accessibilityLabel="Sons e alertas. Ajustar configurações de som e alertas"
+            accessibilityState={{ disabled: false }}
           >
             <View style={styles.preferenceInfoColumn}>
               <Text
@@ -1530,7 +1380,7 @@ export const ConfiguracoesScreen: React.FC = () => {
                   },
                 ]}
               >
-                Assistente de voz
+                Sons e alertas
               </Text>
               <Text
                 style={[
@@ -1541,18 +1391,13 @@ export const ConfiguracoesScreen: React.FC = () => {
                   },
                 ]}
               >
-                Orientações por voz
+                Alarmes, notificações e vibração
               </Text>
             </View>
-
             <View
               style={[
                 styles.controlBadge,
-                {
-                  backgroundColor: modoSimplificado.leituraPorVozAtiva
-                    ? temaVisual.destaque
-                    : temaVisual.controle,
-                },
+                { backgroundColor: temaVisual.controle },
               ]}
             >
               <Text
@@ -1564,21 +1409,17 @@ export const ConfiguracoesScreen: React.FC = () => {
                   },
                 ]}
               >
-                {modoSimplificado.leituraPorVozAtiva ? 'Ativado' : 'Desativado'}
+                Ajustar ›
               </Text>
             </View>
           </Pressable>
 
-          {/* 10. Ajuda e privacidade / Sons e alertas (node-id: 295:57) */}
-          <Pressable
-            onPress={() => setSubTela('sons_alertas')}
+          {/* Ajuda e privacidade permanece apenas como informação visual */}
+          <View
             style={[
               styles.preferenceCard,
               { backgroundColor: temaVisual.card },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel="Ajuda e privacidade, suporte e termos de uso. Abrir"
-            accessibilityState={{ disabled: false }}
           >
             <View style={styles.preferenceInfoColumn}>
               <Text
@@ -1623,7 +1464,7 @@ export const ConfiguracoesScreen: React.FC = () => {
                 Abrir
               </Text>
             </View>
-          </Pressable>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -1764,53 +1605,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.semiBold,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  virtualKeyboardSection: {
-    width: '100%',
-    gap: spacing.sm,
-    marginBottom: 28,
-  },
-  keyboardHeading: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    marginBottom: spacing.xs,
-  },
-  keyboardRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 4,
-    width: '100%',
-  },
-  keyboardKey: {
-    flex: 1,
-    minWidth: 32,
-    minHeight: accessibility.minTouchTarget,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyboardKeyText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.subtitle,
-  },
-  spaceKeyRow: {
-    width: '100%',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-  },
-  spaceKeyButton: {
-    width: 220,
-    height: accessibility.minTouchTarget,
-    minHeight: accessibility.minTouchTarget,
-    borderRadius: borders.radius.timeBlock,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  spaceKeyText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.md,
   },
   saveNameButton: {
     width: '100%',

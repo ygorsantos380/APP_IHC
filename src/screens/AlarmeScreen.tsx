@@ -6,9 +6,9 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path } from '../theme/themedSvg';
 import {
   obterPeriodoExibicao,
   useMedications,
@@ -98,8 +98,7 @@ export const AlarmeScreen: React.FC = () => {
 
   const { medicamentos, dosesDiarias, confirmarDosePorAlarme } =
     useMedications();
-  const { sonsAlertas, modoSimplificado, temaVisual, escalarFonte } =
-    useSettings();
+  const { sonsAlertas, temaVisual, escalarFonte } = useSettings();
 
   const [etapa, setEtapa] = useState<EtapaFluxoAlarme>(
     params.modoVozInicial ? 'orientacao_voz' : 'alarme'
@@ -155,31 +154,13 @@ export const AlarmeScreen: React.FC = () => {
       ? '1 comprimido'
       : `${medicamentoAlvo.qtdComprimidosPorDose} comprimidos`;
 
-  // Ao abrir a tela de alarme, dispara vibração (se ativa) e leitura automática em voz alta (se Assistente de voz estiver ativo no SettingsContext - RF06)
   useEffect(() => {
     acionarVibracaoAlarme(sonsAlertas.vibracao);
-
-    if (etapa === 'alarme' && modoSimplificado.leituraPorVozAtiva) {
-      const frase = formatarFraseLeituraAlarme(medicamentoAlvo);
-      falarTextoAcessivel(frase, true);
-    } else if (etapa === 'orientacao_voz') {
-      const perguntaVoz = `Confirmação por voz. Dose das ${medicamentoAlvo.horario}. Tomou ${qtdComprimidosTexto} de ${medicamentoAlvo.nome} ${medicamentoAlvo.dosagem}? Toque em Sim ou Não.`;
-      falarTextoAcessivel(
-        perguntaVoz,
-        modoSimplificado.leituraPorVozAtiva || true
-      );
-    }
 
     return () => {
       pararFalaAcessivel();
     };
-  }, [
-    etapa,
-    medicamentoAlvo,
-    modoSimplificado.leituraPorVozAtiva,
-    qtdComprimidosTexto,
-    sonsAlertas.vibracao,
-  ]);
+  }, [sonsAlertas.vibracao]);
 
   // Fecha automaticamente a tela de Check de Confirmação após 1.6s retornando para a Home
   useEffect(() => {
@@ -206,17 +187,12 @@ export const AlarmeScreen: React.FC = () => {
     confirmarDosePorAlarme(medicamentoAlvo.id, params.registroId);
     setEtapa('check_confirmacao');
 
-    // Evita duplicação de anúncio entre síntese de voz (expo-speech) e leitor de tela (TalkBack/VoiceOver)
-    if (modoSimplificado.leituraPorVozAtiva) {
-      falarTextoAcessivel('Dose confirmada com sucesso', true);
-    } else {
-      try {
-        AccessibilityInfo.announceForAccessibility(
-          'Dose confirmada com sucesso'
-        );
-      } catch {
-        // Ignora caso leitor de tela não esteja ativo
-      }
+    try {
+      AccessibilityInfo.announceForAccessibility(
+        'Dose confirmada com sucesso'
+      );
+    } catch {
+      // Ignora caso o sistema não disponibilize o anúncio acessível
     }
   };
 

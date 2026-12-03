@@ -1,5 +1,5 @@
 import 'react-native-gesture-handler';
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
   Platform,
@@ -7,9 +7,12 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+} from './src/theme/themedComponents';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   useFonts,
@@ -19,9 +22,14 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { SettingsProvider } from './src/context/SettingsContext';
+import {
+  SettingsProvider,
+  useSettings,
+} from './src/context/SettingsContext';
 import { MedicationsProvider } from './src/context/MedicationsContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { RootStackParamList } from './src/types/models';
+import VLibrasWidget from './src/components/VLibrasWidget';
 import {
   accessibility,
   borders,
@@ -122,7 +130,41 @@ export class GlobalErrorBoundary extends React.Component<
   }
 }
 
+const ThemedStatusBar: React.FC = () => {
+  const { temaVisual } = useSettings();
+  return <StatusBar style="dark" backgroundColor={temaVisual.fundo} />;
+};
+
 export default function App() {
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const pendingAlarmId = useRef<string | null>(null);
+  const ultimoAlarmeAberto = useRef<{ id: string; timestamp: number } | null>(
+    null
+  );
+
+  const abrirTelaAlarme = useCallback(
+    (medicamentoId: string) => {
+      const ultimo = ultimoAlarmeAberto.current;
+      if (
+        ultimo?.id === medicamentoId &&
+        Date.now() - ultimo.timestamp < 1500
+      ) {
+        return;
+      }
+
+      ultimoAlarmeAberto.current = {
+        id: medicamentoId,
+        timestamp: Date.now(),
+      };
+      if (!navigationRef.isReady()) {
+        pendingAlarmId.current = medicamentoId;
+        return;
+      }
+      navigationRef.navigate('Alarme', { medicamentoId });
+    },
+    [navigationRef]
+  );
+
   useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -130,6 +172,78 @@ export default function App() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
+
+  useEffect(() => {
+    const abrirPeloEvento = (evento: any) => {
+      const medicamentoId = evento?.detail?.medicamentoId;
+      if (typeof medicamentoId === 'string') {
+        abrirTelaAlarme(medicamentoId);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      const win = (globalThis as any).window;
+      if (!win) return;
+      win.addEventListener('ihc:medication-alarm', abrirPeloEvento);
+      return () =>
+        win.removeEventListener('ihc:medication-alarm', abrirPeloEvento);
+    }
+
+    let Notifications: any;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      Notifications = require('expo-notifications');
+    } catch (error) {
+      console.error('Não foi possível iniciar os eventos de notificação:', error);
+      return;
+    }
+
+    const abrirPelaNotificacao = (notificacao: any) => {
+      const dados = notificacao?.request?.content?.data;
+      if (typeof dados?.medicamentoId === 'string') {
+        abrirTelaAlarme(dados.medicamentoId);
+      }
+    };
+    const respostaListener =
+      Notifications.addNotificationResponseReceivedListener(
+        (resposta: any) => {
+          abrirPelaNotificacao(resposta.notification);
+          Notifications.clearLastNotificationResponseAsync?.().catch(
+            (error: unknown) =>
+              console.error('Não foi possível limpar a resposta da notificação:', error)
+          );
+        }
+      );
+    const recebidaListener = Notifications.addNotificationReceivedListener(
+      abrirPelaNotificacao
+    );
+
+    Notifications.getLastNotificationResponseAsync?.()
+      .then((resposta: any) => {
+        if (!resposta) return;
+        abrirPelaNotificacao(resposta.notification);
+        Notifications.clearLastNotificationResponseAsync?.().catch(
+          (error: unknown) =>
+            console.error('Não foi possível limpar a notificação inicial:', error)
+        );
+      })
+      .catch((error: unknown) =>
+        console.error('Não foi possível recuperar a notificação inicial:', error)
+      );
+
+    return () => {
+      respostaListener?.remove();
+      recebidaListener?.remove();
+    };
+  }, [abrirTelaAlarme]);
+
+  const handleNavigationReady = () => {
+    const medicamentoId = pendingAlarmId.current;
+    if (medicamentoId) {
+      pendingAlarmId.current = null;
+      abrirTelaAlarme(medicamentoId);
+    }
+  };
 
   return (
     <GlobalErrorBoundary>
@@ -143,11 +257,12 @@ export default function App() {
                   : styles.appContainer
               }
             >
-              <NavigationContainer>
-                <StatusBar
-                  style="dark"
-                  backgroundColor={colors.surface.fundo}
-                />
+              <NavigationContainer
+                ref={navigationRef}
+                onReady={handleNavigationReady}
+              >
+                <VLibrasWidget />
+                <ThemedStatusBar />
                 <AppNavigator />
               </NavigationContainer>
             </View>

@@ -6,7 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { Medicamento } from '../types/models';
 import {
   accessibility,

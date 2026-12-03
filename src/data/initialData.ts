@@ -2,6 +2,13 @@ import { Medicamento, RegistroHistoricoDose } from '../types/models';
 
 export const DATA_REFERENCIA_PROTOTIPO = '2025-10-24';
 
+export function obterDataLocalIso(data: Date = new Date()): string {
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
 const DIAS_SEMANA = [
   'DOMINGO',
   'SEGUNDA-FEIRA',
@@ -30,7 +37,7 @@ const MESES = [
 /**
  * Formata uma data no padrão do cabeçalho do Figma: "SEXTA-FEIRA • 24 DE OUTUBRO"
  */
-export function formatarDataCabecalho(data: Date = new Date(2025, 9, 24)): string {
+export function formatarDataCabecalho(data: Date = new Date()): string {
   const diaSemana = DIAS_SEMANA[data.getDay()];
   const diaMes = data.getDate();
   const mes = MESES[data.getMonth()];

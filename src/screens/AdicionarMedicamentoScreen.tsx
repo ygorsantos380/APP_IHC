@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMedications } from '../context/MedicationsContext';
@@ -28,9 +27,9 @@ import {
   NavRemediosIcon,
   RadioSelectedIcon,
   RadioUnselectedIcon,
-  RelogioIcon,
   SetaVoltarIcon,
 } from '../components/icons/FigmaIcons';
+import { TimePickerField } from '../components/TimePickerField';
 
 /**
  * Base de medicamentos ANVISA para o seletor de "Nome da medicação *" (RF01).
@@ -46,27 +45,6 @@ const MEDICAMENTOS_ANVISA = [
   'Metformina',
   'Sinvastatina',
   'Atenolol',
-];
-
-/**
- * Opções de horário (HH:mm) para o seletor de "Horário *".
- */
-const HORARIOS_SUGERIDOS = [
-  '06:00',
-  '06:30',
-  '07:00',
-  '07:30',
-  '08:00',
-  '09:00',
-  '10:00',
-  '12:00',
-  '13:00',
-  '14:00',
-  '16:00',
-  '18:00',
-  '20:00',
-  '21:00',
-  '22:00',
 ];
 
 const GRADE_PERIODOS: [PeriodoDia, PeriodoDia][] = [
@@ -99,8 +77,6 @@ export const AdicionarMedicamentoScreen: React.FC = () => {
   // Estado dos seletores modais/dropdowns
   const [modalMedicamentoAberto, setModalMedicamentoAberto] =
     useState<boolean>(false);
-  const [modalHorarioAberto, setModalHorarioAberto] = useState<boolean>(false);
-  const [horarioCustomizado, setHorarioCustomizado] = useState<string>('');
 
   // Estado de validação
   const [tentouSalvar, setTentouSalvar] = useState<boolean>(false);
@@ -113,20 +89,6 @@ export const AdicionarMedicamentoScreen: React.FC = () => {
   const handleSelecionarMedicamento = (nomeSelecionado: string) => {
     setNome(nomeSelecionado);
     setModalMedicamentoAberto(false);
-  };
-
-  const handleSelecionarHorario = (horarioEscolhido: string) => {
-    setHorario(horarioEscolhido);
-    setHorarioCustomizado(horarioEscolhido);
-    setModalHorarioAberto(false);
-  };
-
-  const handleConfirmarHorarioCustomizado = () => {
-    const limpo = horarioCustomizado.trim();
-    if (/^\d{2}:\d{2}$/.test(limpo)) {
-      setHorario(limpo);
-      setModalHorarioAberto(false);
-    }
   };
 
   const handleSalvar = () => {
@@ -375,40 +337,12 @@ export const AdicionarMedicamentoScreen: React.FC = () => {
             <Text style={styles.fieldLabel}>
               Horário <Text style={styles.asterisk}>*</Text>
             </Text>
-            <Pressable
-              onPress={() => {
-                setHorarioCustomizado(horario);
-                setModalHorarioAberto((prev) => !prev);
-              }}
-              style={[
-                styles.selectorButton,
-                erroHorario && styles.inputBorderError,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                horario
-                  ? `Horário selecionado: ${horario}`
-                  : 'Horário obrigatório. Toque para selecionar um horário em horas e minutos'
-              }
-              accessibilityState={{
-                expanded: modalHorarioAberto,
-                disabled: false,
-              }}
-            >
-              <Text
-                style={[
-                  styles.selectorText,
-                  horario
-                    ? styles.inputTextFilled
-                    : styles.inputTextPlaceholder,
-                ]}
-              >
-                {horario || '--:--'}
-              </Text>
-              <View style={styles.rightIconBox}>
-                <RelogioIcon color={colors.action.primaria} />
-              </View>
-            </Pressable>
+            <TimePickerField
+              value={horario}
+              onChange={setHorario}
+              accessibilityLabel="Horário da medicação"
+              hasError={erroHorario}
+            />
 
             {erroHorario ? (
               <Text
@@ -420,60 +354,6 @@ export const AdicionarMedicamentoScreen: React.FC = () => {
               </Text>
             ) : null}
 
-            {/* Seletor de Horário HH:mm expansível */}
-            {modalHorarioAberto ? (
-              <View
-                style={styles.timePickerPanel}
-                accessibilityLabel="Seletor de horário em formato horas e minutos"
-              >
-                <View style={styles.customTimeRow}>
-                  <TextInput
-                    value={horarioCustomizado}
-                    onChangeText={setHorarioCustomizado}
-                    placeholder="HH:mm (ex.: 08:00)"
-                    placeholderTextColor={colors.complementar.verde19}
-                    style={styles.customTimeInput}
-                    accessibilityLabel="Digitar horário no formato HH:mm"
-                  />
-                  <Pressable
-                    onPress={handleConfirmarHorarioCustomizado}
-                    style={styles.customTimeApplyButton}
-                    accessibilityRole="button"
-                    accessibilityLabel="Aplicar horário digitado"
-                  >
-                    <Text style={styles.customTimeApplyText}>OK</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.timeChipsGrid}>
-                  {HORARIOS_SUGERIDOS.map((itemHora) => {
-                    const selecionado = horario === itemHora;
-                    return (
-                      <Pressable
-                        key={itemHora}
-                        onPress={() => handleSelecionarHorario(itemHora)}
-                        style={[
-                          styles.timeChip,
-                          selecionado && styles.timeChipSelected,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Horário ${itemHora}`}
-                        accessibilityState={{ selected: selecionado }}
-                      >
-                        <Text
-                          style={[
-                            styles.timeChipText,
-                            selecionado && styles.timeChipTextSelected,
-                          ]}
-                        >
-                          {itemHora}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
           </View>
 
           {/* 5. Período - Grade 2x2: Manhã, Tarde, Noite, Não selecionado (node-id: 209:2..209:15) */}
@@ -850,76 +730,6 @@ const styles = StyleSheet.create({
   dropdownItemTextSelected: {
     fontFamily: typography.fontFamily.bold,
     fontWeight: '700',
-    color: colors.action.primaria,
-  },
-  timePickerPanel: {
-    marginTop: spacing.sm,
-    padding: spacing.smPlus,
-    borderRadius: borders.radius.input,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.card,
-    backgroundColor: colors.surface.fundo,
-    gap: spacing.sm,
-  },
-  customTimeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  customTimeInput: {
-    flex: 1,
-    minHeight: accessibility.minTouchTarget,
-    backgroundColor: colors.surface.card,
-    borderRadius: borders.radius.timeBlock,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.card,
-    paddingHorizontal: spacing.smPlus,
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.fontSize.base,
-    color: colors.text.principal,
-  },
-  customTimeApplyButton: {
-    minWidth: 56,
-    minHeight: accessibility.minTouchTarget,
-    backgroundColor: colors.action.primaria,
-    borderRadius: borders.radius.timeBlock,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.base,
-  },
-  customTimeApplyText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.md,
-    color: colors.surface.card,
-  },
-  timeChipsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  timeChip: {
-    minWidth: 68,
-    minHeight: accessibility.minTouchTarget,
-    paddingHorizontal: spacing.smPlus,
-    borderRadius: borders.radius.timeBlock,
-    borderWidth: borders.width.thin,
-    borderColor: colors.border.controle,
-    backgroundColor: colors.surface.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeChipSelected: {
-    backgroundColor: colors.surface.suave,
-    borderColor: colors.action.primaria,
-  },
-  timeChipText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: typography.fontSize.md,
-    color: colors.text.principal,
-  },
-  timeChipTextSelected: {
     color: colors.action.primaria,
   },
   periodGrid: {

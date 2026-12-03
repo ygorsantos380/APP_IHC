@@ -6,15 +6,15 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
+} from '../theme/themedComponents';
+import Svg, { G, Path } from '../theme/themedSvg';
 import {
   REGISTROS_HISTORICO_DIAS_ANTERIORES,
   useMedications,
 } from '../context/MedicationsContext';
 import {
-  DATA_REFERENCIA_PROTOTIPO,
   HISTORICO_DOSES_INICIAL,
+  obterDataLocalIso,
 } from '../data/initialData';
 import { Medicamento, RegistroHistoricoDose } from '../types/models';
 import {
@@ -115,11 +115,11 @@ const MESES_EXTENSO = [
 
 /**
  * Converte uma string YYYY-MM-DD no título do agrupamento cronológico do Figma:
- * - DATA_REFERENCIA_PROTOTIPO ('2025-10-24') -> 'Hoje'
+ * - A data local atual -> 'Hoje'
  * - Demais datas -> '3 de novembro', '2 de novembro', '31 de outubro', etc.
  */
 function formatarTituloDataGrupo(dataIso: string): string {
-  if (dataIso === DATA_REFERENCIA_PROTOTIPO) {
+  if (dataIso === obterDataLocalIso()) {
     return 'Hoje';
   }
   const partes = dataIso.split('-');
@@ -137,8 +137,9 @@ function formatarTituloDataGrupo(dataIso: string): string {
  * Ordena os grupos cronológicos priorizando "Hoje" no topo, seguido pelas datas mais recentes.
  */
 function compararDatasGrupo(dataA: string, dataB: string): number {
-  if (dataA === DATA_REFERENCIA_PROTOTIPO) return -1;
-  if (dataB === DATA_REFERENCIA_PROTOTIPO) return 1;
+  const hoje = obterDataLocalIso();
+  if (dataA === hoje) return -1;
+  if (dataB === hoje) return 1;
   return dataB.localeCompare(dataA);
 }
 
@@ -156,7 +157,7 @@ interface GrupoHistoricoDia {
  * - Oferece busca por medicamento, filtro por datas e filtro de status ("Ver apenas: Todas | Tomou | Não Tomou", node-id: 276:21).
  */
 export const HistoricoScreen: React.FC = () => {
-  const { historicoDoses, medicamentos } = useMedications();
+  const { historicoDoses, medicamentos, dataAtual } = useMedications();
 
   const [busca, setBusca] = useState<string>('');
   const [filtroDataSelecionada, setFiltroDataSelecionada] =
@@ -184,13 +185,13 @@ export const HistoricoScreen: React.FC = () => {
       ];
     }
     const possuiDiasAnteriores = historicoDoses.some(
-      (r) => r.data !== DATA_REFERENCIA_PROTOTIPO
+      (r) => r.data !== obterDataLocalIso(dataAtual)
     );
     if (!possuiDiasAnteriores) {
       return [...historicoDoses, ...REGISTROS_HISTORICO_DIAS_ANTERIORES];
     }
     return historicoDoses;
-  }, [historicoDoses]);
+  }, [dataAtual, historicoDoses]);
 
   // Lista de opções de datas disponíveis para o seletor "Filtrar por datas"
   const opcoesDatas = useMemo(() => {
@@ -308,7 +309,7 @@ export const HistoricoScreen: React.FC = () => {
       texto: 'Não tomou',
       cor: colors.status.perigo,
       descricaoAcessivel:
-        registro.data === DATA_REFERENCIA_PROTOTIPO
+        registro.data === obterDataLocalIso(dataAtual)
           ? `Não tomado até o momento (programado para ${registro.horarioProgramado})`
           : `Não tomou (programado para ${registro.horarioProgramado})`,
     };

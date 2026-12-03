@@ -5,7 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+} from '../theme/themedComponents';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMedications } from '../context/MedicationsContext';
@@ -41,6 +41,7 @@ export const RemediosScreen: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     medicamentos,
+    dataAtual,
     excluirMedicamento,
     notificacaoRemedio,
     fecharNotificacaoRemedio,
@@ -49,7 +50,10 @@ export const RemediosScreen: React.FC = () => {
   const [medicamentoParaExcluir, setMedicamentoParaExcluir] =
     useState<Medicamento | null>(null);
 
-  const dataFormatada = useMemo(() => formatarDataCabecalho(), []);
+  const dataFormatada = useMemo(
+    () => formatarDataCabecalho(dataAtual),
+    [dataAtual]
+  );
   const ativos = useMemo(
     () => medicamentos.filter((m) => m.ativo),
     [medicamentos]

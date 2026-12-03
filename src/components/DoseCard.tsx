@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from '../theme/themedComponents';
 import { DoseDiariaItem } from '../types/models';
 import { obterPeriodoExibicao } from '../context/MedicationsContext';
 import { borders, colors, accessibility, shadows, spacing, typography } from '../theme/tokens';
